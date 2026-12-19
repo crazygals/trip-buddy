@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Clock, Navigation, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Clock, List, Map as MapIcon, Navigation, Pencil, Plus, Trash2 } from 'lucide-react';
+import { forecastFor } from '../lib/weather';
+import { locate, sleep } from '../lib/geo';
 import { supabase } from '../lib/supabase';
 import { useTripCtx } from '../hooks/useTripCtx';
 import { useTripTable } from '../hooks/useTripTable';
 import { useToast } from '../components/Toast';
 import { ACTIVITY_EMOJIS } from '../lib/constants';
 import { daysBetween, fmtDate, fmtTime, mapsLink, todayISO, wazeLink } from '../lib/format';
-import { Button, Card, Empty, Fab, Field, Input, PageHeader, Sheet, Textarea, cx } from '../components/ui';
+import { Button, Card, Empty, Fab, Field, Input, PageHeader, Segmented, Sheet, Textarea, cx } from '../components/ui';
+
+const TripMap = lazy(() => import('../components/TripMap'));
 
 function ActivityForm({ item, day, nextPos, onDone }) {
-  const { tripId } = useTripCtx();
+  const { tripId, trip } = useTripCtx();
   const toast = useToast();
   const [f, setF] = useState({
     title: item?.title || '', emoji: item?.emoji || '📍', day_date: item?.day_date || day,
@@ -27,6 +31,15 @@ function ActivityForm({ item, day, nextPos, onDone }) {
       start_time: f.start_time || null, end_time: f.end_time || null,
       location: f.location.trim() || null, maps_url: f.maps_url.trim() || null, notes: f.notes.trim() || null,
     };
+    const placeChanged = !item || item.location !== row.location || item.maps_url !== row.maps_url || item.lat == null;
+    if (placeChanged && (row.location || row.maps_url)) {
+      const c = await locate(row, trip.destination);
+      row.lat = c?.lat ?? null;
+      row.lng = c?.lng ?? null;
+    } else if (!row.location && !row.maps_url) {
+      row.lat = null;
+      row.lng = null;
+    }
     const q = item
       ? supabase.from('itinerary_items').update(row).eq('id', item.id)
       : supabase.from('itinerary_items').insert({ ...row, trip_id: tripId, position: nextPos });
@@ -88,6 +101,24 @@ export default function Itinerary() {
   }, [days, day]);
 
   const list = items.filter((i) => i.day_date === day).sort((a, b) => a.position - b.position);
+  const [view, setView] = useState('list');
+  const [weather, setWeather] = useState({});
+  const [locating, setLocating] = useState(false);
+
+  useEffect(() => {
+    forecastFor(trip.destination, days[0], days[days.length - 1]).then(setWeather).catch(() => {});
+  }, [trip.destination, days]);
+
+  const missing = list.filter((i) => (i.location || i.maps_url) && i.lat == null);
+  async function locateMissing() {
+    setLocating(true);
+    for (const it of missing) {
+      const c = await locate(it, trip.destination);
+      if (c) await supabase.from('itinerary_items').update({ lat: c.lat, lng: c.lng }).eq('id', it.id);
+      await sleep(1100); // be kind to the free map search (1 request / second)
+    }
+    setLocating(false);
+  }
 
   async function persistOrder(ordered) {
     const changed = ordered.map((it, idx) => ({ ...it, position: idx })).filter((it, idx) => ordered[idx].position !== idx);
@@ -125,11 +156,38 @@ export default function Itinerary() {
             <span className="text-[11px] font-bold uppercase tracking-wider opacity-60">Day {dayNum(d)}</span>
             <span className="font-display text-lg font-extrabold leading-tight">{fmtDate(d, { day: 'numeric' })}</span>
             <span className="text-xs font-semibold opacity-70">{fmtDate(d, { weekday: 'short', month: 'short' })}</span>
+            {weather[d] && <span className="mt-0.5 text-xs font-bold" title={weather[d].label}>{weather[d].emoji} {weather[d].max}°</span>}
           </button>
         ))}
       </div>
 
-      <div className="relative mt-5">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        {weather[day] ? (
+          <div className="flex items-center gap-2 rounded-full bg-sky/50 px-3 py-1.5 text-sm font-semibold">
+            <span className="text-lg">{weather[day].emoji}</span> {weather[day].label} · {weather[day].min}–{weather[day].max}°C
+            {weather[day].rain != null && <span className="text-ink/60">· 💧 {weather[day].rain}%</span>}
+          </div>
+        ) : <span className="text-xs text-ink/40">{trip.destination ? 'Forecast appears ~2 weeks before each day' : 'Add a destination in Settings for weather'}</span>}
+        <Segmented value={view} onChange={setView}
+          options={[{ value: 'list', label: <span className="flex items-center gap-1"><List className="size-4" /> List</span> }, { value: 'map', label: <span className="flex items-center gap-1"><MapIcon className="size-4" /> Map</span> }]} />
+      </div>
+
+      {view === 'map' && (
+        <div className="mt-4">
+          <Suspense fallback={<div className="h-[55vh] animate-pulse rounded-3xl bg-white/60" />}>
+            <TripMap items={list} onSelect={setSheet} />
+          </Suspense>
+          {missing.length > 0 && (
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-butter/50 p-3 text-sm">
+              <span>{missing.length} stop{missing.length > 1 ? 's' : ''} not on the map yet.</span>
+              <Button size="sm" variant="white" loading={locating} onClick={locateMissing}>Find on map</Button>
+            </div>
+          )}
+          {list.length === 0 && <Empty emoji="🗺️" title="Nothing to map" text="Add a stop with a place name for this day." />}
+        </div>
+      )}
+
+      <div className={cx('relative mt-5', view === 'map' && 'hidden')}>
         {list.length > 0 && <div className="absolute bottom-4 left-[1.6rem] top-4 border-l-2 border-dashed border-ink/15" />}
         <div className="space-y-3">
           {list.map((it, idx) => (

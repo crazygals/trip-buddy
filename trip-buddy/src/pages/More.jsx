@@ -5,12 +5,14 @@ import { Card, PageHeader } from '../components/ui';
 export default function More() {
   const { trip } = useTripCtx();
   const tiles = [
-    { to: 'reminders', emoji: '⏰', title: 'Reminders', text: 'Scheduled email nudges', bg: 'bg-peach/70' },
+    { to: 'polls', emoji: '🗳️', title: 'Polls', text: 'Vote on plans', bg: 'bg-lavender/70' },
+    { to: 'docs', emoji: '📁', title: 'Documents', text: 'Google Drive links', bg: 'bg-mint/70' },
     { to: 'convert', emoji: '💱', title: 'Converter', text: 'Live currency rates', bg: 'bg-butter/70' },
+    { to: 'recap', emoji: '🎞️', title: 'Trip recap', text: 'Stats to share', bg: 'bg-rose/60' },
     trip.photo_album_url
       ? { href: trip.photo_album_url, emoji: '📸', title: 'Photo dump', text: 'Open Google Photos album ↗', bg: 'bg-sky/70' }
       : { to: 'settings', emoji: '📸', title: 'Photo dump', text: 'Add your Google Photos link', bg: 'bg-sky/70' },
-    { to: 'settings', emoji: '⚙️', title: 'Trip & crew', text: 'Invite friends, edit details', bg: 'bg-lavender/70' },
+    { to: 'settings', emoji: '⚙️', title: 'Trip & crew', text: 'Invite friends, payment QR', bg: 'bg-butter/40' },
   ];
   return (
     <div>

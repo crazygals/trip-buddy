@@ -38,7 +38,3 @@ export const pastelFor = (id = '') => {
   return PASTELS[h % PASTELS.length];
 };
 
-export const REMINDER_TEMPLATES = [
-  '🛂 Pack passport', '✈️ Flight check-in', '🏨 Pay hotel balance',
-  '💱 Change money', '📸 Upload photos to the album',
-];

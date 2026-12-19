@@ -73,3 +73,16 @@ src/
   pages/                Home (bento), Expenses, Itinerary, Packing, MoodBoard, Reminders, Converter, More, Settings
 supabase/01_schema.sql  database, security rules, realtime, storage
 ```
+
+---
+
+## Feature pack (receipts, budget, polls, documents, map, weather, QR, recap, reminders)
+
+Already applied to the live project. For a fresh project, run these in order in the SQL Editor:
+1. `supabase/01_schema.sql`
+2. `supabase/02_features.sql`
+3. Deploy `supabase/functions/send-reminders/index.ts` as an Edge Function named `send-reminders`, with **Verify JWT turned off**.
+4. Add Edge Function secret `RESEND_API_KEY` (or `BREVO_API_KEY`). Optional: `FROM_EMAIL`, `FROM_NAME`, `SITE_URL`.
+5. `supabase/03_reminder_schedule.sql` (runs the function every 5 minutes)
+
+Free services used, no keys needed: Open-Meteo (weather), OpenStreetMap/Nominatim (map + place search), open.er-api.com (currency).

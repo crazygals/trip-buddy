@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Plus } from 'lucide-react';
+import { ArrowRight, Paperclip, Plus, QrCode } from 'lucide-react';
+import BudgetCard from '../components/BudgetCard';
+import { PrivateImage } from '../components/Files';
 import { supabase } from '../lib/supabase';
 import { useTripCtx } from '../hooks/useTripCtx';
 import { useTripTable } from '../hooks/useTripTable';
@@ -18,6 +20,7 @@ export default function Expenses() {
   const [sheet, setSheet] = useState(null); // null | 'new' | expense
   const [filter, setFilter] = useState('all');
   const [settling, setSettling] = useState(null);
+  const [paying, setPaying] = useState(null); // transfer whose QR is shown
   const cur = trip.base_currency;
 
   const memberById = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members]);
@@ -81,14 +84,17 @@ export default function Expenses() {
           ) : (
             <ul className="space-y-2">
               {transfers.map((t) => (
-                <li key={`${t.from.id}-${t.to.id}`} className="flex items-center gap-2 rounded-2xl bg-cream p-2.5 pr-3">
+                <li key={`${t.from.id}-${t.to.id}`} className="flex flex-wrap items-center gap-2 rounded-2xl bg-cream p-2.5 pr-3">
                   <Avatar member={t.from} size="sm" />
                   <span className="truncate text-sm font-semibold">{t.from.display_name}</span>
                   <ArrowRight className="size-4 shrink-0 text-ink/40" />
                   <Avatar member={t.to} size="sm" />
                   <span className="truncate text-sm font-semibold">{t.to.display_name}</span>
                   <span className="ml-auto whitespace-nowrap font-display font-extrabold">{money(t.amount, cur)}</span>
+                  <span className="flex gap-1.5 max-sm:w-full max-sm:justify-end">
+                  <Button size="sm" variant="ghost" onClick={() => setPaying(t)} aria-label={`How to pay ${t.to.display_name}`}><QrCode className="size-4" /></Button>
                   <Button size="sm" variant="white" loading={settling === t} onClick={() => markPaid(t)}>Paid</Button>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -108,6 +114,8 @@ export default function Expenses() {
           </div>
         </Card>
       </div>
+
+      <div className="mt-4"><BudgetCard expenses={expenses} /></div>
 
       {/* Filters */}
       <div className="no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1">
@@ -131,7 +139,7 @@ export default function Expenses() {
                   <Card as="button" lift key={e.id} onClick={() => setSheet(e)} className="flex w-full items-center gap-3 p-3 text-left">
                     <span className={cx('grid size-12 shrink-0 -rotate-3 place-items-center rounded-2xl text-2xl', c.bg)}>{c.emoji}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold">{e.description}</p>
+                      <p className="flex items-center gap-1 truncate font-bold">{e.description}{e.receipt_path && <Paperclip className="size-3.5 shrink-0 text-ink/40" />}</p>
                       <p className="flex items-center gap-1 truncate text-xs font-semibold text-ink/50">
                         {payer?.avatar_emoji} {payer?.display_name} paid
                         {e.split_type === 'personal' && ' · personal'}
@@ -153,6 +161,25 @@ export default function Expenses() {
           <Empty emoji="🧾" title="No expenses yet" text="Log the first one — boat noodles count too." />
         )}
       </div>
+
+      <Sheet open={!!paying} onClose={() => setPaying(null)} title="Pay up 💸">
+        {paying && (
+          <div className="text-center">
+            <p className="text-sm text-ink/60">{paying.from.display_name} pays {paying.to.display_name}</p>
+            <p className="my-2 font-display text-4xl font-extrabold">{money(paying.amount, cur)}</p>
+            {memberById[paying.to.id]?.payment_qr_path ? (
+              <PrivateImage path={memberById[paying.to.id].payment_qr_path} alt="Payment QR" className="mx-auto my-3 aspect-square w-64 rounded-3xl border border-ink/10 object-contain p-2" />
+            ) : (
+              <p className="my-4 rounded-2xl bg-cream p-4 text-sm text-ink/60">{paying.to.display_name} hasn't added a DuitNow / bank QR yet. They can add one in <b>More → Trip &amp; crew</b>.</p>
+            )}
+            {memberById[paying.to.id]?.payment_note && (
+              <p className="mb-3 whitespace-pre-line rounded-2xl bg-butter/50 p-3 text-sm font-semibold">{memberById[paying.to.id].payment_note}</p>
+            )}
+            <Button variant="coral" size="lg" className="w-full justify-center" loading={settling === paying}
+              onClick={async () => { await markPaid(paying); setPaying(null); }}>I've paid ✅</Button>
+          </div>
+        )}
+      </Sheet>
 
       <Fab onClick={() => setSheet('new')} label="Add expense"><Plus className="size-5" /> Expense</Fab>
 

@@ -12,6 +12,7 @@ export default function TripForm({ initial = {}, onSubmit, submitLabel = 'Save',
     end_date: initial.end_date || '',
     base_currency: initial.base_currency || 'MYR',
     photo_album_url: initial.photo_album_url || '',
+    drive_folder_url: initial.drive_folder_url || '',
   });
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
 
@@ -24,6 +25,7 @@ export default function TripForm({ initial = {}, onSubmit, submitLabel = 'Save',
       start_date: f.start_date || null,
       end_date: f.end_date || null,
       photo_album_url: f.photo_album_url.trim() || null,
+      drive_folder_url: f.drive_folder_url.trim() || null,
     });
   }
 
@@ -56,6 +58,9 @@ export default function TripForm({ initial = {}, onSubmit, submitLabel = 'Save',
       </Field>
       <Field label="Google Photos shared album link" hint="Optional — Google Photos → Share → Create link.">
         <Input type="url" value={f.photo_album_url} onChange={set('photo_album_url')} placeholder="https://photos.app.goo.gl/..." />
+      </Field>
+      <Field label="Google Drive folder for documents" hint="Optional — in Google Drive: create a folder → Share → set to “Anyone with the link” → Copy link.">
+        <Input type="url" value={f.drive_folder_url} onChange={set('drive_folder_url')} placeholder="https://drive.google.com/drive/folders/..." />
       </Field>
       <Button type="submit" variant="coral" size="lg" className="w-full justify-center" loading={busy}>{submitLabel}</Button>
     </form>

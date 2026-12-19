@@ -105,7 +105,25 @@ function ReminderForm({ reminder, crewEmails, onDone }) {
 }
 
 export default function Reminders() {
-  const { tripId, members } = useTripCtx();
+  const { tripId, members, trip } = useTripCtx();
+  const toast = useToast();
+  const [scheduling, setScheduling] = useState(false);
+
+  async function scheduleCountdown() {
+    if (!trip.start_date) return toast('Set trip dates in Settings first', 'error');
+    if (!crewEmails.length) return toast('No crew emails found', 'error');
+    const plan = [[7, '🗓️ One week to go!'], [3, '🎒 3 days to go: time to pack!'], [1, '✈️ Tomorrow! Final checks']];
+    const rows = plan.map(([d, title]) => {
+      const at = new Date(`${trip.start_date}T09:00:00`);
+      at.setDate(at.getDate() - d);
+      return { trip_id: tripId, title: `${title} · ${trip.name}`, message: `${trip.name}${trip.destination ? ` to ${trip.destination}` : ''} starts in ${d} day${d > 1 ? 's' : ''}. Check the packing list and the plan in Trip Buddy!`, remind_at: at.toISOString(), recipients: crewEmails };
+    }).filter((r) => new Date(r.remind_at) > new Date());
+    if (!rows.length) return toast('The trip is too close for countdown emails', 'error');
+    setScheduling(true);
+    const { error } = await supabase.from('reminders').insert(rows);
+    setScheduling(false);
+    toast(error ? error.message : `${rows.length} countdown email${rows.length > 1 ? 's' : ''} scheduled 🎉`, error ? 'error' : 'ok');
+  }
   const { rows: reminders } = useTripTable('reminders', tripId, { order: 'remind_at' });
   const [sheet, setSheet] = useState(null);
   const [crewEmails, setCrewEmails] = useState([]);
@@ -148,6 +166,16 @@ export default function Reminders() {
   return (
     <div>
       <PageHeader title="Reminders" emoji="⏰" subtitle="Scheduled emails so nobody forgets the passport." />
+      {trip.start_date && !reminders.some((r) => r.title.includes('One week to go') || r.title.includes('3 days to go')) && (
+        <Card className="mb-4 flex flex-wrap items-center gap-3 bg-gradient-to-r from-butter/70 to-peach/70 p-4">
+          <span className="text-3xl">🎉</span>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold">Countdown emails for the crew</p>
+            <p className="text-xs text-ink/60">7, 3 and 1 day before the trip, sent at 9am to everyone.</p>
+          </div>
+          <Button size="sm" loading={scheduling} onClick={scheduleCountdown}>Schedule</Button>
+        </Card>
+      )}
       <div className="space-y-3">{upcoming.map((r) => <Row key={r.id} r={r} />)}</div>
       {upcoming.length === 0 && <Empty emoji="🔔" title="No reminders yet" text="Try “Flight check-in” 48 hours before take-off." />}
       {done.length > 0 && (

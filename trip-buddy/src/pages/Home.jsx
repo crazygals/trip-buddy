@@ -1,13 +1,25 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, BellRing, Copy, Images, MapPin, Share2 } from 'lucide-react';
+import { ArrowUpRight, Copy, Images, MapPin, Share2 } from 'lucide-react';
 import { useTripCtx } from '../hooks/useTripCtx';
 import { useTripTable } from '../hooks/useTripTable';
 import { useToast } from '../components/Toast';
 import { computeBalances } from '../lib/settle';
 import { EXPENSE_CATEGORIES } from '../lib/constants';
-import { fmtDate, fmtDateTime, fmtTime, mapsLink, money, todayISO, tripStatus } from '../lib/format';
+import { fmtDate, fmtTime, mapsLink, money, todayISO, tripStatus } from '../lib/format';
 import { Avatar, Card, Ring, Sticker, cx } from '../components/ui';
+
+function useCountdown(startDate) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  if (!startDate) return null;
+  const ms = new Date(`${startDate}T00:00:00`).getTime() - now;
+  if (ms <= 0) return null;
+  return { d: Math.floor(ms / 86400000), h: Math.floor((ms % 86400000) / 3600000), m: Math.floor((ms % 3600000) / 60000) };
+}
 
 function Tile({ to, href, className, children }) {
   const inner = <Card lift className={cx('relative h-full overflow-hidden p-5', className)}>{children}</Card>;
@@ -24,10 +36,11 @@ export default function Home() {
   const { rows: splits } = useTripTable('expense_splits', tripId, { order: 'expense_id' });
   const { rows: items } = useTripTable('itinerary_items', tripId, { order: 'position' });
   const { rows: packing } = useTripTable('packing_items', tripId);
-  const { rows: reminders } = useTripTable('reminders', tripId, { order: 'remind_at' });
 
   const cur = trip.base_currency;
   const status = tripStatus(trip);
+  const countdown = useCountdown(trip.start_date);
+  const ended = trip.end_date && trip.end_date < todayISO();
   const real = expenses.filter((e) => e.category !== 'settlement');
   const spent = real.reduce((s, e) => s + Number(e.amount_base), 0);
   const myBal = useMemo(
@@ -48,7 +61,6 @@ export default function Home() {
       .sort((a, b) => a.day_date.localeCompare(b.day_date) || a.position - b.position)[0];
   }, [items]);
 
-  const nextReminder = reminders.find((r) => r.status === 'pending' && new Date(r.remind_at) > new Date());
   const joinLink = `${window.location.origin}${window.location.pathname}#/join/${trip.join_code}`;
 
   async function share() {
@@ -67,7 +79,18 @@ export default function Home() {
       <Card className="relative col-span-2 row-span-2 overflow-hidden bg-gradient-to-br from-coral via-[#ff9a7f] to-peach p-6 text-white md:p-7">
         <div className="pointer-events-none absolute -bottom-6 -right-4 text-[9rem] leading-none opacity-90 md:text-[11rem]">{trip.cover_emoji}</div>
         <div className="relative flex h-full flex-col">
-          <Sticker label={status.label} bg={status.tone} size="md" className="self-start text-ink" />
+          {countdown ? (
+            <div className="flex gap-2 self-start">
+              {[['d', 'days'], ['h', 'hrs'], ['m', 'min']].map(([k, l]) => (
+                <div key={k} className="min-w-[3.5rem] -rotate-2 rounded-2xl bg-white/90 px-2 py-1.5 text-center text-ink shadow-soft odd:rotate-2">
+                  <p className="font-display text-2xl font-extrabold leading-none">{countdown[k]}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-ink/50">{l}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Sticker label={status.label} bg={status.tone} size="md" className="self-start text-ink" />
+          )}
           <h1 className="mt-auto max-w-[80%] font-display text-4xl font-extrabold leading-[1.05] tracking-tight md:text-5xl">{trip.name}</h1>
           <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-white/90">
             <MapPin className="size-4" /> {trip.destination || 'Destination TBD'}
@@ -165,11 +188,32 @@ export default function Home() {
         <p className="text-xs font-semibold text-ink/55">{trip.photo_album_url ? 'Open Google Photos ↗' : 'Add album link'}</p>
       </Tile>
 
-      {/* Reminder */}
-      <Tile to="reminders" className="bg-peach/60">
-        <BellRing className="size-7" />
-        <p className="mt-3 line-clamp-2 font-display text-lg font-bold leading-tight">{nextReminder ? nextReminder.title : 'Reminders'}</p>
-        <p className="text-xs font-semibold text-ink/55">{nextReminder ? fmtDateTime(nextReminder.remind_at) : 'Set an email nudge'}</p>
+      {/* Converter */}
+      <Tile to="convert" className="bg-peach/60">
+        <span className="text-3xl">💱</span>
+        <p className="mt-3 font-display text-lg font-bold leading-tight">Converter</p>
+        <p className="text-xs font-semibold text-ink/55">Live currency rates</p>
+      </Tile>
+
+      {/* Quick links */}
+      <Tile to="polls" className="bg-lavender/50">
+        <span className="text-3xl">🗳️</span>
+        <p className="mt-3 font-display text-lg font-bold leading-tight">Polls</p>
+        <p className="text-xs font-semibold text-ink/55">Vote on plans</p>
+      </Tile>
+      <Tile to="docs" className="bg-mint/40">
+        <span className="text-3xl">📁</span>
+        <p className="mt-3 font-display text-lg font-bold leading-tight">Documents</p>
+        <p className="text-xs font-semibold text-ink/55">In Google Drive</p>
+      </Tile>
+      <Tile to="recap" className={cx('col-span-2', ended ? 'bg-gradient-to-br from-lavender to-rose' : 'bg-white')}>
+        <div className="flex items-center gap-4">
+          <span className="text-4xl">🎞️</span>
+          <div>
+            <p className="font-display text-lg font-bold leading-tight">{ended ? 'Your trip recap is ready!' : 'Trip recap'}</p>
+            <p className="text-xs font-semibold text-ink/55">{ended ? 'See the stats and share them with the crew' : 'Builds itself as you go'}</p>
+          </div>
+        </div>
       </Tile>
 
       {/* Crew */}

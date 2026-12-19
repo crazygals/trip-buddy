@@ -11,11 +11,12 @@ import Home from './pages/Home';
 import Itinerary from './pages/Itinerary';
 import Expenses from './pages/Expenses';
 import Packing from './pages/Packing';
-import MoodBoard from './pages/MoodBoard';
 import More from './pages/More';
-import Reminders from './pages/Reminders';
 import Converter from './pages/Converter';
 import Settings from './pages/Settings';
+import Polls from './pages/Polls';
+import Documents from './pages/Documents';
+import Recap from './pages/Recap';
 
 function RequireAuth({ children }) {
   const { user, loading } = useAuth();
@@ -37,11 +38,12 @@ export default function App() {
         <Route path="plan" element={<Itinerary />} />
         <Route path="money" element={<Expenses />} />
         <Route path="pack" element={<Packing />} />
-        <Route path="mood" element={<MoodBoard />} />
         <Route path="more" element={<More />} />
-        <Route path="reminders" element={<Reminders />} />
         <Route path="convert" element={<Converter />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="polls" element={<Polls />} />
+        <Route path="docs" element={<Documents />} />
+        <Route path="recap" element={<Recap />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

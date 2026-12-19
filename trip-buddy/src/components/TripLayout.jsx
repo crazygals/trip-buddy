@@ -1,7 +1,7 @@
 import { Link, NavLink, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
-import { Backpack, CalendarDays, ChevronLeft, House, LayoutGrid, Sparkles, Wallet } from 'lucide-react';
+import { Backpack, CalendarDays, ChevronLeft, House, LayoutGrid, Vote, Wallet } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { useTrip, useTripTable } from '../hooks/useTripTable';
+import { useOffline, useTrip, useTripTable } from '../hooks/useTripTable';
 import { TripCtx } from '../hooks/useTripCtx';
 import { AvatarStack, FullSpinner, cx } from './ui';
 
@@ -10,8 +10,8 @@ const TABS = [
   { to: 'plan', icon: CalendarDays, label: 'Plan' },
   { to: 'money', icon: Wallet, label: 'Money' },
   { to: 'pack', icon: Backpack, label: 'Pack' },
-  { to: 'mood', icon: Sparkles, label: 'Mood' },
-  { to: 'more', icon: LayoutGrid, label: 'More', also: ['reminders', 'convert', 'settings'] },
+  { to: 'polls', icon: Vote, label: 'Polls' },
+  { to: 'more', icon: LayoutGrid, label: 'More', also: ['convert', 'settings', 'docs', 'recap'] },
 ];
 
 function Dock({ tripId }) {
@@ -48,6 +48,7 @@ export default function TripLayout() {
   const { user } = useAuth();
   const { trip, loading, reload: reloadTrip } = useTrip(tripId);
   const { rows: members, loading: mLoading, reload: reloadMembers } = useTripTable('trip_members', tripId);
+  const offline = useOffline();
 
   if (loading || mLoading) return <FullSpinner />;
   if (!trip) return <Navigate to="/" replace />;
@@ -67,6 +68,11 @@ export default function TripLayout() {
             </Link>
             <Link to={`/trip/${tripId}/settings`}><AvatarStack members={members} max={4} /></Link>
           </div>
+          {offline && (
+            <div className="bg-ink px-4 py-1.5 text-center text-xs font-semibold text-white">
+              📴 You're offline: showing the copy saved on this phone. Changes won't save until you're back online.
+            </div>
+          )}
         </header>
         <main className="mx-auto max-w-6xl px-4 pb-40 pt-5">
           <Outlet />

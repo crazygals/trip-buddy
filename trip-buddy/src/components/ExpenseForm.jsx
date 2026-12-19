@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { Camera, RefreshCw, Trash2, X } from 'lucide-react';
+import { removeTripFile, uploadTripFile, openTripFile } from '../lib/storage';
+import { FilePick, PrivateImage } from './Files';
 import { supabase } from '../lib/supabase';
 import { useTripCtx } from '../hooks/useTripCtx';
 import { useToast } from './Toast';
@@ -31,6 +33,20 @@ export default function ExpenseForm({ expense, expenseSplits = [], onDone }) {
     Object.fromEntries(expense?.split_type === 'custom' ? expenseSplits.map((s) => [s.member_id, String(s.share_amount)]) : []),
   );
   const [notes, setNotes] = useState(expense?.notes || '');
+  const [receipt, setReceipt] = useState(expense?.receipt_path || null);
+  const [uploading, setUploading] = useState(false);
+
+  async function pickReceipt(file) {
+    setUploading(true);
+    try {
+      const path = await uploadTripFile(trip.id, 'receipts', file, 8);
+      if (receipt && receipt !== expense?.receipt_path) removeTripFile(receipt);
+      setReceipt(path);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    setUploading(false);
+  }
   const [busy, setBusy] = useState(false);
 
   async function fetchRate(cur = currency) {
@@ -76,7 +92,7 @@ export default function ExpenseForm({ expense, expenseSplits = [], onDone }) {
       splits = Object.entries(custom).filter(([, v]) => Number(v) > 0).map(([id, v]) => ({ member_id: id, share_amount: round2(v) }));
     }
     setBusy(true);
-    const { error } = await supabase.rpc('save_expense', {
+    const { data: savedId, error } = await supabase.rpc('save_expense', {
       p_expense: {
         id: expense?.id ?? null,
         trip_id: trip.id,
@@ -92,6 +108,10 @@ export default function ExpenseForm({ expense, expenseSplits = [], onDone }) {
       },
       p_splits: splits,
     });
+    if (!error && receipt !== (expense?.receipt_path ?? null)) {
+      await supabase.from('expenses').update({ receipt_path: receipt }).eq('id', savedId);
+      if (expense?.receipt_path) removeTripFile(expense.receipt_path);
+    }
     setBusy(false);
     if (error) return toast(error.message, 'error');
     toast(editing ? 'Expense updated' : 'Expense added');
@@ -102,6 +122,7 @@ export default function ExpenseForm({ expense, expenseSplits = [], onDone }) {
     if (!window.confirm('Delete this expense?')) return;
     const { error } = await supabase.from('expenses').delete().eq('id', expense.id);
     if (error) return toast(error.message, 'error');
+    if (expense.receipt_path) removeTripFile(expense.receipt_path);
     toast('Expense deleted');
     onDone();
   }
@@ -200,6 +221,25 @@ export default function ExpenseForm({ expense, expenseSplits = [], onDone }) {
               {Math.abs(remaining) < 0.01 ? 'Adds up ✅' : `${money(remaining, currency)} left to assign`}
             </p>
           </div>
+        )}
+      </div>
+
+      <div>
+        <span className="mb-1.5 block text-sm font-semibold text-ink/70">Receipt</span>
+        {receipt ? (
+          <div className="relative inline-block">
+            <PrivateImage path={receipt} alt="Receipt" onClick={() => openTripFile(receipt)}
+              className="h-28 w-28 cursor-zoom-in rounded-2xl border border-ink/10 object-cover" />
+            <button type="button" onClick={() => setReceipt(null)} aria-label="Remove receipt"
+              className="absolute -right-2 -top-2 grid size-7 place-items-center rounded-full bg-ink text-white shadow-soft">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : (
+          <FilePick onFile={pickReceipt} disabled={uploading}
+            className="flex h-20 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ink/15 bg-cream/60 text-sm font-semibold text-ink/60 transition hover:border-coral hover:text-coral active:scale-[0.98]">
+            <Camera className="size-5" /> {uploading ? 'Uploading…' : 'Snap or attach receipt'}
+          </FilePick>
         )}
       </div>
 
